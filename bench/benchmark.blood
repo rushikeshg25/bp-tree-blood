@@ -1,0 +1,54 @@
+namespace bptree.benchmark
+
+// Keep the inputs, timed regions and observable results in sync with bench/packed/main.go.
+priv fn checksum(values: [i64]) -> i64 {
+    let hash = 0i64
+    for v in values {
+        hash = (hash * 31 + v + 100001) % 1000000007
+    }
+    hash
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.NotFound } {
+    let n = 100000u64
+    let keys = Vec.with_capacity<i64>(4 * n)
+    let state = 42i64
+    for _ in 0..(4 * n) {
+        state = (state * 48271) % 2147483647
+        keys.push(state % 200000 - 100000)
+    }
+
+    let tree = bptree.BPlusTree.new()
+    let start = std.perf.now_ns()
+    for i in 0..n { tree.insert(keys[i]) }
+    let insert_ns = std.perf.now_ns() - start
+
+    let hits = 0u64
+    start = std.perf.now_ns()
+    for i in n..keys.len() {
+        if tree.search(keys[i]) { hits = hits + (i - n + 1) }
+    }
+    let search_ns = std.perf.now_ns() - start
+
+    let sum = 0i64
+    start = std.perf.now_ns()
+    for i in n..(n + 50000) {
+        let key = keys[i]
+        let result = tree.range(key, key + 63)
+        for v in result { sum = sum + v + 100001 }
+    }
+    let range_ns = std.perf.now_ns() - start
+    let insert_hash = checksum(tree.range(-100000, 99999))
+
+    let small = bptree.BPlusTree.new()
+    for i in 0..4096u64 { small.insert(keys[i]) }
+    start = std.perf.now_ns()
+    for i in 0..128u64 {
+        if !small.delete(keys[i]) { fail std.NotFound {} }
+    }
+    let delete_ns = std.perf.now_ns() - start
+    let delete_hash = checksum(small.range(-100000, 99999))
+
+    std.sys.Stdio.write_out("insert $insert_ns $insert_hash\nsearch $search_ns $hits\n")?
+    std.sys.Stdio.write_out("range $range_ns $sum\ndelete $delete_ns $delete_hash\n")?
+}
