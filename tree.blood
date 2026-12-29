@@ -1,0 +1,164 @@
+namespace bptree
+
+// The tree owns the nodes. Indices stay valid when the vector grows.
+priv const END: u64 = std.u64.MAX
+priv const ORDER: u64 = 3
+
+priv struct Node {
+    keys: [i64; 3] = [0, 0, 0]
+    children: [u64; 4] = [0, 0, 0, 0]
+    count: u64 = 0
+    next: u64 = END
+    leaf: bool = true
+}
+
+pub struct BPlusTree {
+    priv nodes: Vec<Node>
+    priv root: u64 = 0
+}
+
+pub fn BPlusTree.new() -> BPlusTree {
+    BPlusTree { nodes: [Node {}] }
+}
+
+// Full nodes have three keys. A leaf keeps the middle key in its right
+// sibling. An internal node moves that separator up to the parent.
+priv fn split(mut nodes: Vec<Node>, parent: u64, pos: u64) {
+    let left = nodes[parent].children[pos]
+    let right = nodes.len()
+    let separator = nodes[left].keys[1]
+    let sibling = Node { leaf: nodes[left].leaf }
+    if sibling.leaf {
+        sibling.keys[0] = separator
+        sibling.keys[1] = nodes[left].keys[2]
+        sibling.count = 2
+        sibling.next = nodes[left].next
+        nodes[left].next = right
+    } else {
+        sibling.keys[0] = nodes[left].keys[2]
+        sibling.children[0] = nodes[left].children[2]
+        sibling.children[1] = nodes[left].children[3]
+        sibling.count = 1
+    }
+    nodes[left].count = 1
+    nodes.push(move sibling)
+
+    let i = nodes[parent].count
+    while i > pos {
+        nodes[parent].keys[i] = nodes[parent].keys[i - 1]
+        nodes[parent].children[i + 1] = nodes[parent].children[i]
+        i = i - 1
+    }
+    nodes[parent].keys[pos] = separator
+    nodes[parent].children[pos + 1] = right
+    nodes[parent].count = nodes[parent].count + 1
+}
+
+// For a range, go left on equality to keep duplicates across a split.
+// Insertion and point searches follow equal separators to the right.
+priv fn child_slot(node: Node, key: i64, equal_right: bool) -> u64 {
+    let i = 0u64
+    while i < node.count {
+        if node.keys[i] > key || (!equal_right && node.keys[i] == key) { break }
+        i = i + 1
+    }
+    i
+}
+
+pub fn BPlusTree.insert(mut tree: BPlusTree, key: i64) {
+    if tree.nodes[tree.root].count == ORDER {
+        let parent = Node { leaf: false }
+        parent.children[0] = tree.root
+        tree.root = tree.nodes.len()
+        tree.nodes.push(move parent)
+        split(mut tree.nodes, tree.root, 0)
+    }
+    let id = tree.root
+    while !tree.nodes[id].leaf {
+        let pos = child_slot(tree.nodes[id], key, true)
+        let child = tree.nodes[id].children[pos]
+        if tree.nodes[child].count == ORDER {
+            split(mut tree.nodes, id, pos)
+            if key >= tree.nodes[id].keys[pos] { pos = pos + 1 }
+        }
+        id = tree.nodes[id].children[pos]
+    }
+    let i = tree.nodes[id].count
+    while i > 0 && tree.nodes[id].keys[i - 1] >= key {
+        tree.nodes[id].keys[i] = tree.nodes[id].keys[i - 1]
+        i = i - 1
+    }
+    tree.nodes[id].keys[i] = key
+    tree.nodes[id].count = tree.nodes[id].count + 1
+}
+
+priv fn find_leaf(tree: BPlusTree, key: i64, equal_right: bool) -> u64 {
+    let id = tree.root
+    while !tree.nodes[id].leaf {
+        let pos = child_slot(tree.nodes[id], key, equal_right)
+        id = tree.nodes[id].children[pos]
+    }
+    id
+}
+
+pub fn BPlusTree.search(tree: BPlusTree, key: i64) -> bool {
+    let node = tree.nodes[find_leaf(tree, key, true)]
+    for i in 0..node.count {
+        if node.keys[i] == key { return true }
+    }
+    false
+}
+
+pub fn BPlusTree.range(tree: BPlusTree, low: i64, high: i64) -> Vec<i64> {
+    let result = Vec.new<i64>()
+    if low > high { return result }
+    let id = find_leaf(tree, low, false)
+    while id != END {
+        let node = tree.nodes[id]
+        for i in 0..node.count {
+            let key = node.keys[i]
+            if key > high { return result }
+            if key >= low { result.push(key) }
+        }
+        id = node.next
+    }
+    result
+}
+
+// As in Go v1, remove one occurrence and rebuild from the sorted survivors.
+pub fn BPlusTree.delete(mut tree: BPlusTree, key: i64) -> bool {
+    let keys = Vec.new<i64>()
+    let found = false
+    let id = tree.root
+    while !tree.nodes[id].leaf { id = tree.nodes[id].children[0] }
+    while id != END {
+        let node = tree.nodes[id]
+        for i in 0..node.count {
+            let value = node.keys[i]
+            if !found && value == key {
+                found = true
+            } else {
+                keys.push(value)
+            }
+        }
+        id = node.next
+    }
+    if !found { return false }
+    tree = BPlusTree.new()
+    for value in keys { tree.insert(value) }
+    true
+}
+
+priv fn print_node(tree: BPlusTree, id: u64, level: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let node = tree.nodes[id]
+    let suffix = if node.leaf { "(Leaf)" } else { "" }
+    let keys = format_keys(node.keys[0..node.count])
+    std.sys.Stdio.write_out("Level $level: Keys: $keys $suffix\n")?
+    if !node.leaf {
+        for i in 0..=node.count { print_node(tree, node.children[i], level + 1)? }
+    }
+}
+
+pub fn BPlusTree.print_tree(tree: BPlusTree) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    print_node(tree, tree.root, 0)?
+}

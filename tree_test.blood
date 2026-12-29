@@ -1,0 +1,78 @@
+namespace bptree
+
+test "empty tree, inverted bounds, one deletion at a time and reuse" {
+    let tree = BPlusTree.new()
+    assert !tree.search(1)
+    assert !tree.delete(1)
+    assert tree.range(1, 5).is_empty()
+    for _ in 0..50u64 { tree.insert(7) }
+    assert tree.range(7, 7).len() == 50
+    assert tree.range(10, 1).is_empty()
+    for i in 0..50u64 {
+        assert tree.delete(7)
+        assert tree.range(7, 7).len() == 49 - i
+    }
+    assert !tree.search(7)
+    assert !tree.delete(7)
+    tree.insert(-1)
+    assert tree.search(-1)
+}
+
+test "inclusive ranges return owned copies across split leaves" {
+    let tree = BPlusTree.new()
+    for i in 0..100u64 { tree.insert(i.to_i64()) }
+    for _ in 0..5u64 { tree.insert(90) }
+    let result = tree.range(90, 91)
+    assert result.len() == 7
+    for i in 0..6u64 { assert result[i] == 90 }
+    assert result[6] == 91
+    result[0] = -1
+    assert tree.range(90, 91)[0] == 90
+    assert !tree.search(-1)
+}
+
+test "descending inserts, extreme keys and misses" {
+    let tree = BPlusTree.new()
+    tree.insert(std.i64.MAX)
+    for i in 0..200u64 { tree.insert(100 - i.to_i64()) }
+    tree.insert(std.i64.MIN)
+    for i in 0..200u64 { assert tree.search(100 - i.to_i64()) }
+    assert !tree.search(-100)
+    assert !tree.delete(101)
+    let result = tree.range(std.i64.MIN, std.i64.MAX)
+    assert result.len() == 202
+    assert result[0] == std.i64.MIN
+    assert result[201] == std.i64.MAX
+    for i in 1..result.len() { assert result[i - 1] < result[i] }
+}
+
+// A frequency table is an independent sorted multiset for keys -25 to 24.
+test "1500 mixed updates agree with a multiset at every step" {
+    let counts = Vec.filled<u64>(50, 0)
+    let tree = BPlusTree.new()
+    let state = 42u64
+    for _ in 0..1500u64 {
+        state = (state * 48271) % 2147483647
+        let slot = state % 50
+        let key = slot.to_i64() - 25
+        if state % 101 < 50 {
+            tree.insert(key)
+            counts[slot] = counts[slot] + 1
+        } else {
+            let exists = counts[slot] > 0
+            assert tree.delete(key) == exists
+            if exists { counts[slot] = counts[slot] - 1 }
+        }
+        let keys = tree.range(-100, 100)
+        let pos = 0u64
+        for i in 0..counts.len() {
+            let value = i.to_i64() - 25
+            assert tree.search(value) == (counts[i] > 0)
+            for _ in 0..counts[i] {
+                assert pos < keys.len() && keys[pos] == value
+                pos = pos + 1
+            }
+        }
+        assert pos == keys.len()
+    }
+}

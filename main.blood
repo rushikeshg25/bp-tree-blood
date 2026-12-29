@@ -1,0 +1,29 @@
+namespace bptree
+
+priv fn format_keys(keys: [i64]) -> str {
+    let text = "["
+    for i in 0..keys.len() {
+        if i > 0 { text.push(" ") }
+        std.text.push_i64(mut text, keys[i])
+    }
+    text.push("]")
+    text
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let tree = BPlusTree.new()
+    let values: [i64; 9] = [5, 15, 25, 35, 45, 55, 40, 30, 20]
+    std.sys.Stdio.write_out("Inserting values: ${format_keys(values)}\n")?
+    for value in values {
+        tree.insert(value)
+        std.sys.Stdio.write_out("\nAfter inserting $value:\n")?
+        tree.print_tree()?
+    }
+    std.sys.Stdio.write_out("\nFinal B+ Tree structure:\n")?
+    tree.print_tree()?
+    std.sys.Stdio.write_out("\nSearching for values:\n")?
+    for value in [15i64, 45i64, 10i64] {
+        let message = if tree.search(value) { "found" } else { "not found" }
+        std.sys.Stdio.write_out("$value $message in the tree\n")?
+    }
+}
