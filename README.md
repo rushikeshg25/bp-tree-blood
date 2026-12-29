@@ -83,28 +83,19 @@ As in the Go project, a successful delete rebuilds the tree from the remaining s
 
 ## Reproduce the benchmark
 
-The [36 samples](bench/results.csv) identify the original Go tree as [`go-a848e57`](https://github.com/rushikeshg25/bp-tree/commit/a848e57376d4a61123a51990403e18c952166378), the merged tree as [`go-b51ab66`](https://github.com/rushikeshg25/bp-tree/commit/b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2), and the Blood port as [`blood-953870e`](https://github.com/rushikeshg25/bp-tree-blood/commit/953870eb12862d51f66086fd9ebfe47e41b1ebcf). The [earlier results](https://github.com/rushikeshg25/bp-tree-blood/blob/953870eb12862d51f66086fd9ebfe47e41b1ebcf/bench/results.csv) used the [Go prototype](bench/packed/packed.go).
+The [36 samples](bench/results.csv) identify the original Go tree as [`go-a848e57`](https://github.com/rushikeshg25/bp-tree/commit/a848e57376d4a61123a51990403e18c952166378), the merged tree as [`go-b51ab66`](https://github.com/rushikeshg25/bp-tree/commit/b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2), and the Blood port as [`blood-953870e`](https://github.com/rushikeshg25/bp-tree-blood/commit/953870eb12862d51f66086fd9ebfe47e41b1ebcf). The [earlier results](https://github.com/rushikeshg25/bp-tree-blood/blob/953870eb12862d51f66086fd9ebfe47e41b1ebcf/bench/results.csv) used the [Go prototype](https://github.com/rushikeshg25/bp-tree-blood/blob/953870eb12862d51f66086fd9ebfe47e41b1ebcf/bench/packed/packed.go).
 
 The recorded run used Linux x86-64, an Intel Core i7-1370P, logical CPU 4, Go 1.27.5, Blood 0.0.26 and Clang 18.1.3. The [runner](bench/compare.py) needs Python 3, GNU time at `/usr/bin/time`, `taskset` and an x86-64-v3 CPU. Omit `--cpu 4` to use the first available CPU.
 
-The runner uses the prototype by default. Run these commands from the repository root to download and verify the merged Go source in a temporary copy. This step requires Git, tar and curl. In the new CSV, `go-original` is the original Go tree, `go-packed` is merged Go and `blood` is the port. The last line prints the CSV path.
+The runner uses a [local copy](bench/packed/packed.go) of [the merged Go source](https://github.com/rushikeshg25/bp-tree/blob/b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2/lib.go) by default. It verifies the file’s SHA-256 checksum before building. In the output CSV, `go-original` is the original tree, `go-packed` is merged Go and `blood` is the port.
+
+Run these commands from the repository root. The last command writes a fresh CSV to `/tmp` and leaves the published samples unchanged.
 
 ```sh
-(
-  set -e
-  work=$(mktemp -d)
-  git archive HEAD | tar -x -C "$work"
-  curl -q -fsSL https://raw.githubusercontent.com/rushikeshg25/bp-tree/b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2/lib.go \
-    -o "$work/bench/packed/packed.go"
-  test "$(git hash-object "$work/bench/packed/packed.go")" = 389b5fb0550803b203f91169531ac936bb3995db
-  cd "$work"
-  export GOFLAGS=-buildvcs=false
-  blood test --release
-  blood lint
-  (cd bench/original && go test -race ./...)
-  python3 bench/compare.py --cpu 4 > results.csv
-  echo "$work/results.csv"
-)
+blood test --release
+blood lint
+(cd bench/original && go test -race ./...)
+python3 bench/compare.py --cpu 4 > /tmp/bp-tree-results.csv
 ```
 
 - The [original Go files](bench/original) come from commit [a848e57](https://github.com/rushikeshg25/bp-tree/commit/a848e57376d4a61123a51990403e18c952166378). Both Go trees run the [same driver](bench/packed/main.go). Go builds use `GOAMD64=v3`, `GOMAXPROCS=1` and `-ldflags="-s -w"`. Blood uses `BLOOD_CPU=x86-64-v3` and `--release --opt 3`.

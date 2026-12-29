@@ -1,6 +1,7 @@
 """Compare three native builds on Linux x86-64. CSV goes to stdout."""
 import argparse
 import csv
+import hashlib
 import itertools
 import os
 import shutil
@@ -15,6 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL = ROOT / "bench/original"
 PACKED = ROOT / "bench/packed"
+# rushikeshg25/bp-tree lib.go, merged in PR #3.
+GO_REVISION = "b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2"
+GO_SHA256 = "24ff80ee79aa2a385af9054232171ef299feb3462fb414a6a903a5147c92d0b6"
 ENV = dict(os.environ, GOAMD64="v3", GOMAXPROCS="1", BLOOD_CPU="x86-64-v3")
 
 
@@ -52,6 +56,9 @@ def reference():
 
 
 def build(tmp):
+    if hashlib.sha256((PACKED / "packed.go").read_bytes()).hexdigest() != GO_SHA256:
+        raise ValueError(f"bench/packed/packed.go differs from bp-tree {GO_REVISION} lib.go")
+    print(f"go-packed: bp-tree {GO_REVISION}", file=sys.stderr)
     for cmd in [("go", "version"), ("blood", "--version"), ("clang", "--version")]:
         print(run(*cmd).decode().splitlines()[0], file=sys.stderr)
 
