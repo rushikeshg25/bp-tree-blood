@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 312" role="img" aria-labelledby="title desc">
   <title id="title">B+ tree benchmark, median wall time</title>
-  <desc id="desc">Across 12 rounds, original Go took 1,015 milliseconds, optimized Go took 508 and Blood took 381. The bars start at zero. Shorter is better.</desc>
+  <desc id="desc">Across 12 rounds, original Go took 817 milliseconds, optimized Go from PR #3 took 370 and Blood took 314. The bars start at zero. Shorter is better.</desc>
   <rect width="1000" height="312" rx="20" fill="#101b2b"/>
   <g font-family="system-ui, sans-serif" fill="#f5f8ff">
     <text x="34" y="54" font-size="34" font-weight="700">Median wall time</text>
@@ -14,13 +14,13 @@
     <!-- The longest bar is 560 units. The other widths scale with unrounded medians. -->
     <g transform="translate(252 0)">
       <rect y="105" width="560" height="36" rx="6" fill="#8dbbff"/>
-      <rect y="171" width="279.98" height="36" rx="6" fill="#54d2d0"/>
-      <rect y="237" width="210.01" height="36" rx="6" fill="#ff8085"/>
+      <rect y="171" width="253.26" height="36" rx="6" fill="#54d2d0"/>
+      <rect y="237" width="215.25" height="36" rx="6" fill="#ff8085"/>
     </g>
     <g text-anchor="end" font-size="28" font-weight="700">
-      <text x="966" y="133">1,015 ms</text>
-      <text x="966" y="199">508 ms</text>
-      <text x="966" y="265">381 ms</text>
+      <text x="966" y="133">817 ms</text>
+      <text x="966" y="199">370 ms</text>
+      <text x="966" y="265">314 ms</text>
     </g>
   </g>
 </svg>

@@ -3,7 +3,7 @@
 A standalone port of [rushikeshg25/bp-tree](https://github.com/rushikeshg25/bp-tree/tree/a848e57376d4a61123a51990403e18c952166378). It stores signed 64-bit integers in memory, keeps duplicates, and supports insert, search, inclusive range scans and single-occurrence deletion.
 
 <p align="center">
-  <a href="#measurements"><img src="docs/runtime.svg" width="100%" alt="Median wall time over 12 rounds. Original Go took 1,015 ms, optimized Go 508 ms and Blood 381 ms."></a>
+  <a href="#measurements"><img src="docs/runtime.svg" width="100%" alt="Median wall time over 12 rounds. Original Go took 817 ms, optimized Go from PR #3 took 370 ms and Blood took 314 ms."></a>
 </p>
 
 <p align="center">
@@ -21,36 +21,36 @@ A standalone port of [rushikeshg25/bp-tree](https://github.com/rushikeshg25/bp-t
 
 ## Measurements
 
-Blood took **62.5% less time than original Go** and **25.0% less time than optimized Go** for the full workload. Changing the Go implementation alone halved its runtime.
+Blood completed the workload in **314.11 ms** versus **369.57 ms** for the optimized Go tree merged in [bp-tree PR #3](https://github.com/rushikeshg25/bp-tree/pull/3). That’s **15.0% less wall time** and **64.2% less peak memory**. Go had a small lead on point searches.
 
-The [original Go tree](bench/original/lib.go) links separately allocated nodes with pointers. [Optimized Go](bench/packed/packed.go) and [Blood](tree.blood) store nodes in one contiguous array and link them by index. Both use fixed-size arrays for keys and children and traverse the tree iteratively. Comparing these two versions helps separate the effects of the data layout from the choice of language.
+The [original Go tree](https://github.com/rushikeshg25/bp-tree/blob/a848e57376d4a61123a51990403e18c952166378/lib.go) links individually allocated nodes with pointers. [Optimized Go](https://github.com/rushikeshg25/bp-tree/blob/b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2/lib.go) and [Blood](tree.blood) use a contiguous array of nodes, fixed-size key and child arrays, and iterative traversal. The Go changes alone reduced wall time by **54.8%**.
 
 ### Execution time
 
-Each time is the median of 12 runs on one Linux laptop. The last two columns show the speed ratio (Go time divided by Blood time) and how much less or more time Blood took. All calculations use the unrounded [raw samples](bench/results.csv). Optimized Go appears as `go-packed` in the CSV.
+Each time is the median of 12 runs on one Linux laptop. The last two columns show the ratio of Go time to Blood time and the percentage change in time for Blood. All calculations use the unrounded [raw samples](bench/results.csv).
 
 | Workload | Original Go | Optimized Go | Blood | Blood vs original | Blood vs optimized |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 100,000 inserts | 103.77 ms | 66.15 ms | **44.46 ms** | 2.33×<br>57.2% less | 1.49×<br>32.8% less |
-| 300,000 point searches | 269.94 ms | **152.43 ms** | 157.78 ms | 1.71×<br>41.6% less | 0.97×<br>3.5% more |
-| 50,000 range scans | 210.61 ms | 103.66 ms | **90.31 ms** | 2.33×<br>57.1% less | 1.15×<br>12.9% less |
-| 128 successful deletes | 399.46 ms | 148.44 ms | **78.26 ms** | 5.10×<br>80.4% less | 1.90×<br>47.3% less |
-| **Whole process** | 1,015.16 ms | 507.54 ms | **380.70 ms** | **2.67×**<br>62.5% less | **1.33×**<br>25.0% less |
+| 100,000 inserts | 84.56 ms | 54.16 ms | **37.12 ms** | 2.28×<br>56.1% less | 1.46×<br>31.5% less |
+| 300,000 point searches | 219.83 ms | **123.67 ms** | 126.94 ms | 1.73×<br>42.3% less | 0.97×<br>2.6% more |
+| 50,000 range scans | 169.13 ms | 83.13 ms | **68.67 ms** | 2.46×<br>59.4% less | 1.21×<br>17.4% less |
+| 128 successful deletes | 326.26 ms | 92.96 ms | **66.83 ms** | 4.88×<br>79.5% less | 1.39×<br>28.1% less |
+| **Whole process** | 817.18 ms | 369.57 ms | **314.11 ms** | 2.60×<br>61.6% less | 1.18×<br>15.0% less |
 
-- **Point searches were close.** Optimized Go had the lower median, though Blood won 7 of 12 rounds.
-- **Deletes showed the biggest gain.** All three versions rebuild the tree after each successful delete. Counting only inserts, searches and scans, the median sum per run was 582.35 ms in original Go, 322.41 ms in optimized Go and 285.52 ms in Blood. That reduces Blood’s advantage over optimized Go to 11.4%.
-- **Full runs varied.** Blood finished first in 11 rounds and beat original Go in all 12. The middle 50% of wall times spanned 857–1,258 ms for original Go, 423–549 ms for optimized Go and 343–431 ms for Blood.
+- **Overall.** Blood finished first in all 12 rounds. The middle 50% of wall times spanned 813–826 ms for original Go, 367–371 ms for optimized Go and 312–317 ms for Blood.
+- **Point searches.** Optimized Go won 9 of 12 rounds. It took 3.27 ms less than Blood at the median across 300,000 searches.
+- **Deletes.** All three trees rebuild after a successful delete. Merged Go reserves space for the previous node count. Blood starts with a fresh tree. Summing only inserts, searches and scans within each run, the medians were 473.88 ms for original Go, 261.53 ms for optimized Go and 233.68 ms for Blood.
 
-Wall time includes process startup, timing wrappers, input generation, validation inside the executable and shutdown. Each row has its own median, so the phase times do not add up to the whole-process median. The runner excludes one warm-up process per build.
+Wall time includes startup, timing wrappers, input generation, validation inside the executable and shutdown. Each row has its own median, so the phase times do not add up to the whole-process median. The runner excludes one warm-up process per build.
 
 ### Memory and executable size
 
 | Metric | Original Go | Optimized Go | Blood | Reduction vs original Go | Reduction vs optimized Go |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Median peak resident memory | 38.14 MiB | 33.76 MiB | **11.92 MiB** | 68.7% | 64.7% |
-| Stripped demo executable | 1,488.16 KiB | No demo | **214.34 KiB** | 85.6% | N/A |
+| Median peak resident memory | 34.46 MiB | 33.68 MiB | **12.05 MiB** | 65.0% | 64.2% |
+| Stripped demo executable | 1,488.16 KiB | 1,488.16 KiB | **214.34 KiB** | 85.6% | 85.6% |
 
-Peak resident memory covers the entire benchmark process. The size comparison uses the two demos that produce identical output. The Go demo links statically (1,523,872 bytes). The Blood demo links dynamically (219,480 bytes), so shared libraries are outside its file size. Optimized Go only has a benchmark driver.
+Peak resident memory covers the entire benchmark process. The demos produced identical output. Both Go binaries linked statically (1,523,872 bytes each). The Blood binary linked dynamically (219,480 bytes), so its file size excludes shared libraries.
 
 ## Run the demo
 
@@ -83,13 +83,28 @@ As in the Go project, a successful delete rebuilds the tree from the remaining s
 
 ## Reproduce the benchmark
 
+The [36 samples](bench/results.csv) identify the original Go tree as [`go-a848e57`](https://github.com/rushikeshg25/bp-tree/commit/a848e57376d4a61123a51990403e18c952166378), the merged tree as [`go-b51ab66`](https://github.com/rushikeshg25/bp-tree/commit/b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2), and the Blood port as [`blood-953870e`](https://github.com/rushikeshg25/bp-tree-blood/commit/953870eb12862d51f66086fd9ebfe47e41b1ebcf). The [earlier results](https://github.com/rushikeshg25/bp-tree-blood/blob/953870eb12862d51f66086fd9ebfe47e41b1ebcf/bench/results.csv) used the [Go prototype](bench/packed/packed.go).
+
 The recorded run used Linux x86-64, an Intel Core i7-1370P, logical CPU 4, Go 1.27.5, Blood 0.0.26 and Clang 18.1.3. The [runner](bench/compare.py) needs Python 3, GNU time at `/usr/bin/time`, `taskset` and an x86-64-v3 CPU. Omit `--cpu 4` to use the first available CPU.
 
+The runner uses the prototype by default. Run these commands from the repository root to download and verify the merged Go source in a temporary copy. This step requires Git, tar and curl. In the new CSV, `go-original` is the original Go tree, `go-packed` is merged Go and `blood` is the port. The last line prints the CSV path.
+
 ```sh
-blood test --release
-blood lint
-(cd bench/original && go test -race ./...)
-python3 bench/compare.py --cpu 4 > /tmp/bp-tree-results.csv
+(
+  set -e
+  work=$(mktemp -d)
+  git archive HEAD | tar -x -C "$work"
+  curl -q -fsSL https://raw.githubusercontent.com/rushikeshg25/bp-tree/b51ab66cda1f8074f9c0831e2dce9f21eb47b5a2/lib.go \
+    -o "$work/bench/packed/packed.go"
+  test "$(git hash-object "$work/bench/packed/packed.go")" = 389b5fb0550803b203f91169531ac936bb3995db
+  cd "$work"
+  export GOFLAGS=-buildvcs=false
+  blood test --release
+  blood lint
+  (cd bench/original && go test -race ./...)
+  python3 bench/compare.py --cpu 4 > results.csv
+  echo "$work/results.csv"
+)
 ```
 
 - The [original Go files](bench/original) come from commit [a848e57](https://github.com/rushikeshg25/bp-tree/commit/a848e57376d4a61123a51990403e18c952166378). Both Go trees run the [same driver](bench/packed/main.go). Go builds use `GOAMD64=v3`, `GOMAXPROCS=1` and `-ldflags="-s -w"`. Blood uses `BLOOD_CPU=x86-64-v3` and `--release --opt 3`.
